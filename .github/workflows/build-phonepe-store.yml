@@ -1,0 +1,68 @@
+name: Build J K Rao Farms - PhonePe Store (AAB)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Version Name (e.g. 1.0.225)"
+        required: true
+        default: "1.0.225"
+      version_code:
+        description: "Version Code (must be higher than previous)"
+        required: true
+        default: "225"
+
+jobs:
+  build-aab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install dependencies & sync Capacitor
+        run: |
+          npm ci || npm install
+          npx cap sync android
+
+      - name: Remove REQUEST_INSTALL_PACKAGES from AndroidManifest
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            sed -i '/REQUEST_INSTALL_PACKAGES/d' "$MANIFEST"
+          fi
+
+      - name: Decode Keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '[:space:]' | base64 -d > android/app/jk-rao-release.jks
+
+      - name: Update versionName and versionCode
+        run: |
+          GRADLE="android/app/build.gradle"
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.event.inputs.version_code }}/" "$GRADLE"
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${{ github.event.inputs.version_name }}\"/" "$GRADLE"
+
+      - name: Build Signed Release AAB
+        working-directory: android
+        env:
+          KEYSTORE_FILE: app/jk-rao-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew bundleRelease
+
+      - name: Upload AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: phonepe-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
