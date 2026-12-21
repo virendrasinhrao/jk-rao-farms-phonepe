@@ -31,7 +31,19 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "17"
-          
+
+      - name: Ensure capacitor.config.json exists
+        run: |
+          if [ ! -f "capacitor.config.json" ]; then
+            cat <<'EOF' > capacitor.config.json
+          {
+            "appId": "com.jkraofarms.app",
+            "appName": "J K Rao Farms",
+            "webDir": "www"
+          }
+          EOF
+          fi
+
       - name: Install dependencies & sync Capacitor
         run: |
           npm install
@@ -49,13 +61,18 @@ jobs:
 
       - name: Decode Keystore
         run: |
+          mkdir -p android/app
           echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '[:space:]' | base64 -d > android/app/jk-rao-release.jks
 
       - name: Update versionName and versionCode
         run: |
           GRADLE="android/app/build.gradle"
-          sed -i "s/versionCode [0-9]*/versionCode ${{ github.event.inputs.version_code }}/" "$GRADLE"
-          sed -i "s/versionName \"[^\"]*\"/versionName \"${{ github.event.inputs.version_name }}\"/" "$GRADLE"
+          CODE="${{ github.event.inputs.version_code }}"
+          NAME="${{ github.event.inputs.version_name }}"
+          [ -z "$CODE" ] && CODE="225"
+          [ -z "$NAME" ] && NAME="1.0.225"
+          sed -i "s/versionCode [0-9]*/versionCode ${CODE}/" "$GRADLE"
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${NAME}\"/" "$GRADLE"
 
       - name: Build Signed Release AAB
         working-directory: android
