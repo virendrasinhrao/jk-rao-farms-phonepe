@@ -35,14 +35,9 @@ jobs:
       - name: Ensure capacitor.config.json exists
         run: |
           if [ ! -f "capacitor.config.json" ]; then
-            cat <<'EOF' > capacitor.config.json
-          {
-            "appId": "com.jkraofarms.app",
-            "appName": "J K Rao Farms",
-            "webDir": "www"
-          }
-          EOF
+            printf '{\n  "appId": "com.jkraofarms.app",\n  "appName": "J K Rao Farms",\n  "webDir": "www"\n}\n' > capacitor.config.json
           fi
+
 
       - name: Install dependencies & sync Capacitor
         run: |
