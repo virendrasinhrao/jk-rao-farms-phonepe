@@ -75,8 +75,8 @@ jobs:
             sed -i "s/versionCode [0-9]*/versionCode ${CODE}/" "$GRADLE"
             sed -i "s/versionName \"[^\"]*\"/versionName \"${NAME}\"/" "$GRADLE"
           fi
-
-            - name: Configure Release Signing in build.gradle (if missing)
+ 
+      - name: Configure Release Signing in build.gradle (if missing)
         run: |
           GRADLE="android/app/build.gradle"
           if [ -f "$GRADLE" ] && ! grep -q "signingConfigs" "$GRADLE"; then
