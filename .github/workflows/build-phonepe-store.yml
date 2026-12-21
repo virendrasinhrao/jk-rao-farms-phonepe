@@ -76,7 +76,7 @@ jobs:
             sed -i "s/versionName \"[^\"]*\"/versionName \"${NAME}\"/" "$GRADLE"
           fi
 
-      - name: Configure Release Signing in build.gradle (if missing)
+            - name: Configure Release Signing in build.gradle (if missing)
         run: |
           GRADLE="android/app/build.gradle"
           if [ -f "$GRADLE" ] && ! grep -q "signingConfigs" "$GRADLE"; then
@@ -97,14 +97,14 @@ jobs:
           """
 
           if "buildTypes {" in txt:
-              txt = txt.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
-              if "signingConfig signingConfigs.release" not in txt:
-                  txt = txt.replace(
+              head, tail = txt.split("buildTypes {", 1)
+              if "signingConfig signingConfigs.release" not in tail:
+                  tail = tail.replace(
                       "release {",
                       "release {\n            signingConfig signingConfigs.release",
                       1
                   )
-              p.write_text(txt)
+              p.write_text(head + signing_block + "\n    buildTypes {" + tail)
           PY
           fi
 
