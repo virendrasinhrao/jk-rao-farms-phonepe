@@ -1,4 +1,5 @@
-name: Build J K Rao Farms - PhonePe Store (AAB)
+name: Build J K Rao Farms - PhonePe Store (AAB + APK)
+
 on:
   push:
     branches:
@@ -15,7 +16,7 @@ on:
         default: "225"
 
 jobs:
-  build-aab:
+  build-store-and-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -38,14 +39,18 @@ jobs:
             printf '{\n  "appId": "com.jkraofarms.app",\n  "appName": "J K Rao Farms",\n  "webDir": "www"\n}\n' > capacitor.config.json
           fi
 
-
       - name: Install dependencies & sync Capacitor
+        env:
+          CI: "true"
+          CAPACITOR_DISABLE_TELEMETRY: "true"
         run: |
-          npm install
+          npm install --no-audit --no-fund
           mkdir -p www
           if [ -f "index.html" ]; then cp index.html www/index.html; fi
-          if [ ! -d "android" ]; then npx cap add android; fi
-          npx cap sync android
+          if [ ! -d "android" ]; then
+            timeout 120 npx cap add android --name "J K Rao Farms" --app-id "com.jkraofarms.app" || timeout 120 npx cap add android
+          fi
+          timeout 120 npx cap sync android
 
       - name: Remove REQUEST_INSTALL_PACKAGES from AndroidManifest
         run: |
@@ -66,20 +71,56 @@ jobs:
           NAME="${{ github.event.inputs.version_name }}"
           [ -z "$CODE" ] && CODE="225"
           [ -z "$NAME" ] && NAME="1.0.225"
-          sed -i "s/versionCode [0-9]*/versionCode ${CODE}/" "$GRADLE"
-          sed -i "s/versionName \"[^\"]*\"/versionName \"${NAME}\"/" "$GRADLE"
+          if [ -f "$GRADLE" ]; then
+            sed -i "s/versionCode [0-9]*/versionCode ${CODE}/" "$GRADLE"
+            sed -i "s/versionName \"[^\"]*\"/versionName \"${NAME}\"/" "$GRADLE"
+          fi
 
-      - name: Build Signed Release AAB
+      - name: Configure Release Signing in build.gradle (if missing)
+        run: |
+          GRADLE="android/app/build.gradle"
+          if [ -f "$GRADLE" ] && ! grep -q "signingConfigs" "$GRADLE"; then
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          txt = p.read_text()
+          signing_block = '''
+          android {
+          signingConfigs {
+          release {
+            storeFile file("jk-rao-release.jks")
+            storePassword System.getenv("KEYSTORE_PASSWORD")
+            keyAlias System.getenv("KEY_ALIAS")
+            keyPassword System.getenv("KEY_PASSWORD")
+             }
+            }
+          }
+          '''
+        if "buildTypes {" in txt and "signingConfig signingConfigs.release" not in txt:
+       txt = txt.replace(
+        "release {",
+        "release {\n            signingConfig signingConfigs.release",
+        1
+          )
+       txt = signing_block + "\n" + txt
+       p.write_text(txt)
+       PY
+            fi
+
+      - name: Build Signed Release AAB & APK
         working-directory: android
         env:
           KEYSTORE_FILE: app/jk-rao-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew bundleRelease
+        run: ./gradlew bundleRelease assembleRelease --no-daemon
 
-      - name: Upload AAB Artifact
+      - name: Upload AAB & APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: phonepe-release-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          name: jk-rao-farms-phonepe-builds
+          if-no-files-found: warn
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/apk/release/*.apk
