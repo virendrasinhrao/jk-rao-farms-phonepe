@@ -18,10 +18,9 @@ on:
 jobs:
   build-store-and-apk:
     runs-on: ubuntu-latest
-steps:
+    steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -39,7 +38,6 @@ steps:
           if [ ! -f "capacitor.config.json" ]; then
             echo '{"appId":"com.jkraofarms.app","appName":"J K Rao Farms","webDir":"www"}' > capacitor.config.json
           fi
-
 
       - name: Install dependencies & sync Capacitor
         env:
@@ -82,32 +80,33 @@ steps:
         run: |
           GRADLE="android/app/build.gradle"
           if [ -f "$GRADLE" ] && ! grep -q "signingConfigs" "$GRADLE"; then
-          python3 - <<'PY'
+            python3 - <<'PY'
           from pathlib import Path
+
           p = Path("android/app/build.gradle")
           txt = p.read_text()
-          signing_block = '''
-          android {
-          signingConfigs {
-          release {
-            storeFile file("jk-rao-release.jks")
-            storePassword System.getenv("KEYSTORE_PASSWORD")
-            keyAlias System.getenv("KEY_ALIAS")
-            keyPassword System.getenv("KEY_PASSWORD")
-             }
-            }
-          }
-          '''
-        if "buildTypes {" in txt and "signingConfig signingConfigs.release" not in txt:
-       txt = txt.replace(
-        "release {",
-        "release {\n            signingConfig signingConfigs.release",
-        1
-          )
-       txt = signing_block + "\n" + txt
-       p.write_text(txt)
-       PY
-            fi
+
+          signing_block = """    signingConfigs {
+                  release {
+                      storeFile file("jk-rao-release.jks")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+          """
+
+          if "buildTypes {" in txt:
+              txt = txt.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+              if "signingConfig signingConfigs.release" not in txt:
+                  txt = txt.replace(
+                      "release {",
+                      "release {\n            signingConfig signingConfigs.release",
+                      1
+                  )
+              p.write_text(txt)
+          PY
+          fi
 
       - name: Build Signed Release AAB & APK
         working-directory: android
