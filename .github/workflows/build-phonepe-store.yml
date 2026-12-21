@@ -1,6 +1,8 @@
 name: Build J K Rao Farms - PhonePe Store (AAB)
-
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       version_name:
