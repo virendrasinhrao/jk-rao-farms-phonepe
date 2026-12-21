@@ -1,0 +1,16 @@
+{
+  "name": "jk-rao-farms-phonepe",
+  "version": "1.0.225",
+  "private": true,
+  "description": "J K Rao Farms - PhonePe (Indus) Appstore Build",
+  "scripts": {
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
