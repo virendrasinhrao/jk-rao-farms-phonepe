@@ -1,4 +1,4 @@
-name: Build KWT Pages, APK & Signed AAB
+name: Build JK Rao Farms PhonePe AAB
 
 on:
   push:
@@ -7,55 +7,12 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "kwt-build-deploy"
+  group: "jk-rao-farms-phonepe-build"
   cancel-in-progress: false
 
 jobs:
-  # JOB 1: વેબસાઇટ GitHub Pages પર Deploy કરવા માટે
-  deploy-pages:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.pages_deploy.outputs.page_url }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Build web assets
-        run: |
-          set -e
-          mkdir -p www
-          if [ -f package.json ]; then
-            npm ci --no-audit --no-fund || npm install --no-audit --no-fund
-            npm run build || true
-          fi
-          cp -f index.html www/ 2>/dev/null || true
-          cp -f website.html www/ 2>/dev/null || true
-          cp -f manifest.json www/ 2>/dev/null || true
-          if [ -d assets ]; then
-            mkdir -p www/assets
-            cp -rf assets/* www/assets/ 2>/dev/null || true
-          fi
-
-      - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: www
-
-      - name: Deploy to GitHub Pages
-        id: pages_deploy
-        uses: actions/deploy-pages@v4
-
-  # JOB 2: Android APK અને Signed AAB બનાવવા માટે
   build-android:
     runs-on: ubuntu-latest
     steps:
@@ -73,7 +30,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Build web assets for Capacitor
+      - name: Build web assets & Apply PhonePe Fixes
         run: |
           set -e
           mkdir -p www
@@ -84,9 +41,40 @@ jobs:
           cp -f index.html www/ 2>/dev/null || true
           cp -f website.html www/ 2>/dev/null || true
           cp -f manifest.json www/ 2>/dev/null || true
+          cp -f manifest.webmanifest www/ 2>/dev/null || true
           if [ -d assets ]; then
             mkdir -p www/assets
             cp -rf assets/* www/assets/ 2>/dev/null || true
+          fi
+          if [ -d icons ]; then
+            mkdir -p www/icons
+            cp -rf icons/* www/icons/ 2>/dev/null || true
+          fi
+
+          # PhonePe Review Fix: Hide broken Google Sign-In in APK & stop immediate update popup
+          if [ -f www/index.html ]; then
+            cat << 'EOF' >> www/index.html
+          <script>
+          (function phonePeStorePatch() {
+            function cleanForPhonePe() {
+              document.querySelectorAll("button, a, div").forEach(function(el) {
+                var t = (el.textContent || "").trim().toLowerCase();
+                if (t.indexOf("google") !== -1 && (t.indexOf("sign") !== -1 || t.indexOf("login") !== -1 || t.indexOf("સાઈન") !== -1) && el.children.length <= 3 && el.tagName !== "BODY" && el.tagName !== "HTML") {
+                  el.style.setProperty("display", "none", "important");
+                }
+              });
+              document.querySelectorAll("[id*='update' i], .update-modal, #apkUpdateModal").forEach(function(m) {
+                if (m.id !== "currentOwnerName") {
+                  m.style.setProperty("display", "none", "important");
+                }
+              });
+            }
+            cleanForPhonePe();
+            document.addEventListener("DOMContentLoaded", cleanForPhonePe);
+            setInterval(cleanForPhonePe, 800);
+          })();
+          </script>
+          EOF
           fi
 
       - name: Prepare Capacitor Android project
@@ -97,6 +85,19 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+
+      - name: Remove REQUEST_INSTALL_PACKAGES permission
+        run: |
+          set -e
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            sed -i '/REQUEST_INSTALL_PACKAGES/d' "$MANIFEST"
+            if ! grep -q 'xmlns:tools' "$MANIFEST"; then
+              sed -i 's/<manifest/<manifest xmlns:tools="http:\/\/https://android.com\/tools"/' "$MANIFEST"
+            fi
+            sed -i 's/<\/manifest>/<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" \/>\n<\/manifest>/' "$MANIFEST"
+            cat "$MANIFEST"
+          fi
 
       - name: Update Android Version Code & Name
         env:
@@ -140,7 +141,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -e
-          KEYSTORE_PATH="$GITHUB_WORKSPACE/android/app/kwt-release.jks"
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/android/app/jkrao-release.jks"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
 
           cd android
@@ -154,19 +155,19 @@ jobs:
         run: |
           set -e
           mkdir -p artifacts
-          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/Krishna-Wash-Techcare-debug.apk
-          cp android/app/build/outputs/bundle/release/app-release.aab artifacts/Krishna-Wash-Techcare-release.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/JK-Rao-Farms-debug.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab artifacts/JK-Rao-Farms-release.aab
           ls -la artifacts
 
       - name: Upload Artifacts to Workflow Summary
         uses: actions/upload-artifact@v4
         with:
-          name: KWT-App-Builds-v1.0.${{ github.run_number }}
+          name: JK-Rao-Farms-PhonePe-v1.0.${{ github.run_number }}
           path: artifacts/*
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Krishna Wash Techcare v1.0.${{ github.run_number }}
+          name: J K Rao Farms PhonePe v1.0.${{ github.run_number }}
           files: artifacts/*
