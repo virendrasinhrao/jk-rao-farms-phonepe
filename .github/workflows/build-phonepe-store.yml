@@ -93,9 +93,9 @@ jobs:
           if [ -f "$MANIFEST" ]; then
             sed -i '/REQUEST_INSTALL_PACKAGES/d' "$MANIFEST"
             if ! grep -q 'xmlns:tools' "$MANIFEST"; then
-              sed -i 's/<manifest/<manifest xmlns:tools="http:\/\/https://android.com\/tools"/' "$MANIFEST"
+              sed -i 's|<manifest|<manifest xmlns:tools="http://android.com"|' "$MANIFEST"
             fi
-            sed -i 's/<\/manifest>/<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" \/>\n<\/manifest>/' "$MANIFEST"
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />\n</manifest>|' "$MANIFEST"
             cat "$MANIFEST"
           fi
 
@@ -126,14 +126,7 @@ jobs:
             done
           fi
 
-      - name: Build Debug APK
-        run: |
-          set -e
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Decode keystore & Build Signed Release AAB
+      - name: Decode keystore & Build Signed Release AAB & APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -145,7 +138,8 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
 
           cd android
-          ./gradlew bundleRelease --no-daemon \
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon \
             -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
@@ -155,8 +149,8 @@ jobs:
         run: |
           set -e
           mkdir -p artifacts
-          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/JK-Rao-Farms-debug.apk
           cp android/app/build/outputs/bundle/release/app-release.aab artifacts/JK-Rao-Farms-release.aab
+          cp android/app/build/outputs/apk/release/app-release.apk artifacts/JK-Rao-Farms-release.apk
           ls -la artifacts
 
       - name: Upload Artifacts to Workflow Summary
