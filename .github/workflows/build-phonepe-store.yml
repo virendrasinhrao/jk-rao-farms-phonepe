@@ -1,127 +1,171 @@
-name: Build J K Rao Farms - PhonePe Store (AAB + APK)
+name: Build KWT Pages, APK & Signed AAB
 
 on:
   push:
-    branches:
-      - main
+    branches: [ main ]
   workflow_dispatch:
-    inputs:
-      version_name:
-        description: "Version Name (e.g. 1.0.225)"
-        required: true
-        default: "1.0.225"
-      version_code:
-        description: "Version Code (must be higher than previous)"
-        required: true
-        default: "225"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "kwt-build-deploy"
+  cancel-in-progress: false
 
 jobs:
-  build-store-and-apk:
+  # JOB 1: વેબસાઇટ GitHub Pages પર Deploy કરવા માટે
+  deploy-pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages_deploy.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build web assets
+        run: |
+          set -e
+          mkdir -p www
+          if [ -f package.json ]; then
+            npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+            npm run build || true
+          fi
+          cp -f index.html www/ 2>/dev/null || true
+          cp -f website.html www/ 2>/dev/null || true
+          cp -f manifest.json www/ 2>/dev/null || true
+          if [ -d assets ]; then
+            mkdir -p www/assets
+            cp -rf assets/* www/assets/ 2>/dev/null || true
+          fi
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+
+      - name: Deploy to GitHub Pages
+        id: pages_deploy
+        uses: actions/deploy-pages@v4
+
+  # JOB 2: Android APK અને Signed AAB બનાવવા માટે (Repository Secrets વાપરશે)
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: 20
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: "temurin"
-          java-version: "17"
+          distribution: temurin
+          java-version: 17
 
-      - name: Ensure capacitor.config.json exists
+      - name: Build web assets for Capacitor
         run: |
-          if [ ! -f "capacitor.config.json" ]; then
-            echo '{"appId":"com.jkraofarms.app","appName":"J K Rao Farms","webDir":"www"}' > capacitor.config.json
-          fi
-
-      - name: Install dependencies & sync Capacitor
-        env:
-          CI: "true"
-          CAPACITOR_DISABLE_TELEMETRY: "true"
-        run: |
-          npm install --no-audit --no-fund
+          set -e
           mkdir -p www
-          if [ -f "index.html" ]; then cp index.html www/index.html; fi
+          if [ -f package.json ]; then
+            npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+            npm run build || true
+          fi
+          cp -f index.html www/ 2>/dev/null || true
+          cp -f website.html www/ 2>/dev/null || true
+          cp -f manifest.json www/ 2>/dev/null || true
+          if [ -d assets ]; then
+            mkdir -p www/assets
+            cp -rf assets/* www/assets/ 2>/dev/null || true
+          fi
+
+      - name: Prepare Capacitor Android project
+        run: |
+          set -e
+          npm install --no-save @capacitor/cli@6 @capacitor/android@6 @capacitor/core@6
           if [ ! -d "android" ]; then
-            timeout 120 npx cap add android --name "J K Rao Farms" --app-id "com.jkraofarms.app" || timeout 120 npx cap add android
+            npx cap add android
           fi
-          timeout 120 npx cap sync android
+          npx cap sync android
 
-      - name: Remove REQUEST_INSTALL_PACKAGES from AndroidManifest
-        run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            sed -i '/REQUEST_INSTALL_PACKAGES/d' "$MANIFEST"
-          fi
-
-      - name: Decode Keystore
-        run: |
-          mkdir -p android/app
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '[:space:]' | base64 -d > android/app/jk-rao-release.jks
-
-      - name: Update versionName and versionCode
-        run: |
-          GRADLE="android/app/build.gradle"
-          CODE="${{ github.event.inputs.version_code }}"
-          NAME="${{ github.event.inputs.version_name }}"
-          [ -z "$CODE" ] && CODE="225"
-          [ -z "$NAME" ] && NAME="1.0.225"
-          if [ -f "$GRADLE" ]; then
-            sed -i "s/versionCode [0-9]*/versionCode ${CODE}/" "$GRADLE"
-            sed -i "s/versionName \"[^\"]*\"/versionName \"${NAME}\"/" "$GRADLE"
-          fi
- 
-      - name: Configure Release Signing in build.gradle (if missing)
-        run: |
-          GRADLE="android/app/build.gradle"
-          if [ -f "$GRADLE" ] && ! grep -q "signingConfigs" "$GRADLE"; then
-            python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("android/app/build.gradle")
-          txt = p.read_text()
-
-          signing_block = """    signingConfigs {
-                  release {
-                      storeFile file("jk-rao-release.jks")
-                      storePassword System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("KEY_ALIAS")
-                      keyPassword System.getenv("KEY_PASSWORD")
-                  }
-              }
-          """
-
-          if "buildTypes {" in txt:
-              head, tail = txt.split("buildTypes {", 1)
-              if "signingConfig signingConfigs.release" not in tail:
-                  tail = tail.replace(
-                      "release {",
-                      "release {\n            signingConfig signingConfigs.release",
-                      1
-                  )
-              p.write_text(head + signing_block + "\n    buildTypes {" + tail)
-          PY
-          fi
-
-      - name: Build Signed Release AAB & APK
-        working-directory: android
+      - name: Update Android Version Code & Name
         env:
-          KEYSTORE_FILE: app/jk-rao-release.jks
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -e
+          GRADLE_FILE="android/app/build.gradle"
+          if [ -f "$GRADLE_FILE" ]; then
+            sed -i -E "s/versionCode[[:space:]]*=*[[:space:]]*[0-9]+/versionCode ${VERSION_CODE}/g" "$GRADLE_FILE"
+            sed -i -E "s/versionName[[:space:]]*=*[[:space:]]*[\"'][^\"']*[\"']/versionName \"${VERSION_NAME}\"/g" "$GRADLE_FILE"
+            grep -E "versionCode|versionName" "$GRADLE_FILE"
+          fi
+
+      - name: Generate launcher PNG icons
+        run: |
+          set -e
+          if [ -f assets/icon-512.svg ]; then
+            sudo apt-get update -y && sudo apt-get install -y librsvg2-bin
+            for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+              dir="${d%%:*}"
+              px="${d##*:}"
+              mkdir -p "android/app/src/main/res/mipmap-$dir"
+              rsvg-convert -w "$px" -h "$px" assets/icon-512.svg -o "android/app/src/main/res/mipmap-$dir/ic_launcher.png"
+              cp "android/app/src/main/res/mipmap-$dir/ic_launcher.png" "android/app/src/main/res/mipmap-$dir/ic_launcher_round.png"
+            done
+          fi
+
+      - name: Build Debug APK
+        run: |
+          set -e
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Decode keystore & Build Signed Release AAB
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew bundleRelease assembleRelease --no-daemon
+        run: |
+          set -e
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/kwt-release.jks
 
-      - name: Upload AAB & APK Artifacts
+          cd android
+          ./gradlew bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file=kwt-release.jks \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Collect release artifacts
+        run: |
+          set -e
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/Krishna-Wash-Techcare-debug.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab artifacts/Krishna-Wash-Techcare-release.aab
+          ls -la artifacts
+
+      - name: Upload Artifacts to Workflow Summary
         uses: actions/upload-artifact@v4
         with:
-          name: jk-rao-farms-phonepe-builds
-          if-no-files-found: warn
-          path: |
-            android/app/build/outputs/bundle/release/*.aab
-            android/app/build/outputs/apk/release/*.apk
+          name: KWT-App-Builds-v1.0.${{ github.run_number }}
+          path: artifacts/*
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Krishna Wash Techcare v1.0.${{ github.run_number }}
+          files: artifacts/*
