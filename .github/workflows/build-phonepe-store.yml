@@ -116,16 +116,20 @@ jobs:
 
       - name: Remove REQUEST_INSTALL_PACKAGES permission
         run: |
-          set -e
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            sed -i '/REQUEST_INSTALL_PACKAGES/d' "$MANIFEST"
-            if ! grep -q 'xmlns:tools' "$MANIFEST"; then
-              sed -i 's/<manifest/<manifest xmlns:tools="http:\/\/https://android.com\/tools"/' "$MANIFEST"
-            fi
-            sed -i 's/<\/manifest>/<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" \/>\n<\/manifest>/' "$MANIFEST"
-            cat "$MANIFEST"
-          fi
+          python3 -c '
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r") as f:
+              text = f.read()
+          if "xmlns:tools" not in text:
+              text = text.replace("<manifest", "<manifest xmlns:tools=\"http://android.com\"", 1)
+          perm = "<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" tools:node=\"remove\" />"
+          if "REQUEST_INSTALL_PACKAGES" not in text:
+              text = text.replace("</manifest>", f"    {perm}\n</manifest>")
+          with open(path, "w") as f:
+              f.write(text)
+          '
+          cat android/app/src/main/AndroidManifest.xml
+
 
       - name: Update Android Version Code & Name
         env:
