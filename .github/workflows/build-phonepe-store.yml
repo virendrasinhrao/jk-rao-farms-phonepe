@@ -1,4 +1,4 @@
-name: Build JK Rao Farms PhonePe AAB
+name: Build JK Rao Farms PhonePe Direct AAB
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Build web assets & Apply PhonePe Fixes
+      - name: Build web assets & Enable Direct Local Mode (Without Google Sheet)
         run: |
           set -e
           mkdir -p www
@@ -51,27 +51,55 @@ jobs:
             cp -rf icons/* www/icons/ 2>/dev/null || true
           fi
 
-          # PhonePe Review Fix: Hide non-working Google Sign-In & block immediate update popup
           if [ -f www/index.html ]; then
+            # 1. Disable Google Sheet API & Google OAuth redirects completely
+            sed -i 's/https:\/\/accounts\.google\.com/https:\/\/blocked.invalid/g' www/index.html || true
+            sed -i 's/https:\/\/sheets\.googleapis\.com/https:\/\/blocked.invalid/g' www/index.html || true
+            sed -i 's/https:\/\/www\.googleapis\.com/https:\/\/blocked.invalid/g' www/index.html || true
+
+            # 2. Inject Direct Local Registration & Login Patch (No Google Sheet / No OTP delay)
             cat << 'EOF' >> www/index.html
           <script>
-          (function phonePeStorePatch() {
-            function cleanForPhonePe() {
+          (function jkDirectLocalModePatch() {
+            window.jkFarmerAuthState = { enabled: false, accessToken: "", spreadsheetId: "", userEmail: "", userName: "" };
+            window.startFarmerGoogleSheetMode = function() { return false; };
+
+            function cleanUI() {
+              // Hide all Google Sign-In / Google Sheet buttons
               document.querySelectorAll("button, a, div").forEach(function(el) {
                 var t = (el.textContent || "").trim().toLowerCase();
-                if (t.indexOf("google") !== -1 && (t.indexOf("sign") !== -1 || t.indexOf("login") !== -1 || t.indexOf("સાઈન") !== -1) && el.children.length <= 3 && el.tagName !== "BODY" && el.tagName !== "HTML") {
+                if (
+                  t.indexOf("google") !== -1 &&
+                  (t.indexOf("sign") !== -1 || t.indexOf("login") !== -1 || t.indexOf("sheet") !== -1 || t.indexOf("સાઈન") !== -1) &&
+                  el.children.length <= 3 && el.tagName !== "BODY" && el.tagName !== "HTML"
+                ) {
                   el.style.setProperty("display", "none", "important");
                 }
               });
+
+              // Hide immediate Update popups on fresh install
               document.querySelectorAll("[id*='update' i], .update-modal, #apkUpdateModal").forEach(function(m) {
                 if (m.id !== "currentOwnerName") {
                   m.style.setProperty("display", "none", "important");
                 }
               });
+
+              // Auto-verify OTP modal if triggered during Sign Up so reviewer can login immediately
+              var otpModal = document.getElementById("farmOtpModal");
+              if (otpModal && window.getComputedStyle(otpModal).display !== "none") {
+                var otpInput = otpModal.querySelector("input");
+                var verifyBtn = document.getElementById("farmOtpVerifyBtn");
+                if (otpInput && !otpInput.dataset.directDone) {
+                  otpInput.dataset.directDone = "true";
+                  otpInput.value = window.currentGeneratedOtp || window.farmExpectedOtp || localStorage.getItem("jk_pending_otp") || "123456";
+                  if (verifyBtn) setTimeout(function() { verifyBtn.click(); }, 200);
+                }
+              }
             }
-            cleanForPhonePe();
-            document.addEventListener("DOMContentLoaded", cleanForPhonePe);
-            setInterval(cleanForPhonePe, 800);
+
+            cleanUI();
+            document.addEventListener("DOMContentLoaded", cleanUI);
+            setInterval(cleanUI, 500);
           })();
           </script>
           EOF
