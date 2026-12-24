@@ -204,7 +204,7 @@ jobs:
           PY
 
 
-            - name: Generate Android App Icons
+      - name: Generate Android App Icons
         run: |
           set -euo pipefail
 
