@@ -72,6 +72,33 @@ jobs:
           if [ -d icons ]; then
             cp -R icons www/
           fi
+      - name: Apply Bottom Update Banner
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          p = Path("www/index.html")
+          html = p.read_text(encoding="utf-8")
+
+          new_update_css = """<style id="jk-apk-update-style">
+          #jkApkUpdateNotice{display:none;position:fixed;left:12px;right:12px;bottom:14px;z-index:2147483646;justify-content:center;background:transparent;pointer-events:none;font-family:inherit;box-sizing:border-box}
+          #jkApkUpdateNotice .jk-update-card{pointer-events:auto;position:relative;width:100%;max-width:420px;background:#151B2E;color:#fff;border:1px solid #2CFF05;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.55);box-sizing:border-box}
+          #jkApkUpdateNotice .jk-update-art{display:none !important}
+          #jkApkUpdateNotice .jk-update-close{position:absolute;right:8px;top:8px;width:22px;height:22px;border:0;border-radius:50%;background:#202A40;color:#C8FFC0;font-size:14px;line-height:22px;font-weight:700;cursor:pointer}
+          #jkApkUpdateNotice .jk-update-content{padding:12px 14px}
+          #jkApkUpdateNotice .jk-update-title{font-size:13px;font-weight:800;margin:0 24px 4px 0;color:#C8FFC0}
+          #jkApkUpdateNotice .jk-update-message{font-size:11.5px;line-height:1.35;margin:0 0 10px;color:#cbd5e1}
+          #jkApkUpdateNotice .jk-update-actions{display:flex;justify-content:flex-end;gap:8px}
+          #jkApkUpdateNotice #jkApkUpdateBtn{border:1px solid #2CFF05;border-radius:6px;padding:6px 12px;background:#0B2E16;color:#C8FFC0;font-size:11.5px;font-weight:700;cursor:pointer}
+          #jkApkUpdateNotice #jkApkLaterBtn{display:block;padding:6px 12px;background:#202A40;color:#C8FFC0;border:1px solid #34443a;border-radius:6px;font-size:11.5px;cursor:pointer}
+          #jkApkUpdateNotice #jkApkUpdateStatus{display:none;margin:6px 14px 10px;font-size:10.5px;color:#8E96AA}
+          #jkApkUpdateNotice button:disabled{opacity:.55;cursor:wait}
+          </style>"""
+
+          html = re.sub(r'<style id="jk-apk-update-style">.*?</style>', new_update_css, html, flags=re.IGNORECASE | re.DOTALL)
+          p.write_text(html, encoding="utf-8")
+          PY
 
       - name: Hide Google Sign-In Button Only (Keep Google Sheets)
         run: |
