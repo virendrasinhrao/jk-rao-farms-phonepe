@@ -204,18 +204,32 @@ jobs:
           PY
 
 
-      - name: Generate Android App Icons
+            - name: Generate Android App Icons
         run: |
           set -euo pipefail
 
-          test -f assets/app-icon.png
+          ICON_SRC=""
+          for candidate in "assets/app-icon.png" "icons/icon-512.png" "assets/public/icons/icon-512.png" "www/icons/icon-512.png"; do
+            if [ -f "$candidate" ]; then
+              ICON_SRC="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$ICON_SRC" ]; then
+            echo "No custom icon PNG found, keeping default Capacitor icons."
+            exit 0
+          fi
+
+          echo "Using icon source: $ICON_SRC"
           python -m pip install --quiet Pillow
 
-          python <<'PY'
+          ICON_SRC="$ICON_SRC" python <<'PY'
+          import os
           from PIL import Image, ImageOps
           from pathlib import Path
 
-          source = Image.open("assets/app-icon.png").convert("RGBA")
+          source = Image.open(os.environ["ICON_SRC"]).convert("RGBA")
           res = Path("android/app/src/main/res")
 
           sizes = {
@@ -270,7 +284,7 @@ jobs:
           anydpi.mkdir(parents=True, exist_ok=True)
 
           adaptive = '''<?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+          <adaptive-icon xmlns:android="http://android.com">
             <background android:drawable="@color/ic_launcher_background"/>
             <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
           </adaptive-icon>'''
@@ -285,6 +299,7 @@ jobs:
               '<resources><color name="ic_launcher_background">#06351B</color></resources>'
           )
           PY
+
 
       - name: Configure Camera and Gallery Permissions
         run: |
