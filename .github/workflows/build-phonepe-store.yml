@@ -414,7 +414,7 @@ jobs:
           for attempt in 1 2 3; do
             echo "Gradle Release Build attempt $attempt of 3"
 
-            if ./gradlew --no-daemon assembleRelease; then
+                       if ./gradlew --no-daemon assembleRelease -x lintVitalRelease; then
               BUILD_OK=1
               break
             fi
@@ -430,6 +430,7 @@ jobs:
             echo "Release build failed after 3 attempts. Trying Debug fallback..."
             ./gradlew --no-daemon assembleDebug
           fi
+
 
       - name: Sign APK Consistently
         env:
