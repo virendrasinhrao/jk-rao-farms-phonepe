@@ -73,7 +73,7 @@ jobs:
             cp -R icons www/
           fi
 
-           - name: Hide Google Sign-In Button Only (Keep Google Sheets)
+      - name: Hide Google Sign-In Button Only (Keep Google Sheets)
         run: |
           python - <<'PY'
           import re
