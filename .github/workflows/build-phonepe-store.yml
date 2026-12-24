@@ -73,7 +73,7 @@ jobs:
             cp -R icons www/
           fi
 
-      - name: Hide Google Sign-In Button Only (Keep Google Sheets)
+           - name: Hide Google Sign-In Button Only (Keep Google Sheets)
         run: |
           python - <<'PY'
           import re
@@ -85,9 +85,9 @@ jobs:
           # 1. Remove Google Sign-In library script (gsi/client)
           html = re.sub(r'<script[^>]*accounts\.google\.com/gsi/client[^>]*></script>', '', html, flags=re.IGNORECASE)
 
-          # 2. Add clean CSS to hide Google Sign-In button without flashing or touching Google Sheets
+          # 2. Hide the exact .jk-google-signup-btn button cleanly via CSS (zero flashing)
           css = """<style>
-            .g_id_signin, #g_id_onload, [id*="googleSign" i], [id*="googleLogin" i], [class*="google-signin" i], [class*="google-login" i], [data-provider="google"] {
+            .jk-google-signup-btn, #farmerGoogleSheetStatus, .g_id_signin, #g_id_onload {
               display: none !important;
               visibility: hidden !important;
             }
@@ -96,6 +96,7 @@ jobs:
 
           p.write_text(html, encoding="utf-8")
           PY
+
 
 
       - name: Install Capacitor and OAuth bridge
