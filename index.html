@@ -381,13 +381,13 @@ jobs:
               txt = p.read_text(encoding="utf-8")
               txt = re.sub(
                   r'const JK_APP_DEFAULT_VERSION\s*=\s*"[^"]*"',
-                  f'const JK_APP_DEFAULT_VERSION = "v{version}"',
+                  f'const JK_APP_DEFAULT_VERSION = "v1.0.28"',
                   txt
               )
 
               txt = re.sub(
                   r'const JK_APP_BUILD_STAMP\s*=\s*"[^"]*"',
-                  f'const JK_APP_BUILD_STAMP = "{stamp}"',
+                  f'const JK_APP_BUILD_STAMP = "28-1"',
                   txt
               )
 

@@ -1,6 +1,6 @@
 {
-  "versionCode": 224,
-  "versionName": "1.0.224",
-  "optionalUpdate": true,
-  "phonepeStoreUrl": ""
+  "version": "v1.0.28",
+  "versionCode": 128,
+  "apkUrl": "https://github.com/virendrasinhrao/jk-rao-farms/releases/latest/download/J-K-Rao-Farms.apk",
+  "releaseUrl": "https://github.com/virendrasinhrao/jk-rao-farms/releases/latest"
 }
