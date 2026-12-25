@@ -6302,6 +6302,14 @@ body.apk-mode #loginPage .login-main{min-height:0!important;padding:6px 5px!impo
         }catch(_){}
       }
       await modernNotice(result.message||'પ્રક્રિયા સફળતાપૂર્વક પૂર્ણ થઈ. હવે નવા ડેટા બેસ મુજબ Login વિગતો સેટ થઈ ગઈ છે.','✓ સફળ');
+	             document.body.classList.add('login-locked');
+      const lp = document.getElementById('loginPage');
+      if (lp) lp.style.display = 'flex';
+      const loginInp = document.getElementById('loginPageEmail');
+      if (loginInp && flow.email) loginInp.value = flow.email;
+      const pinInp = document.getElementById('loginPagePin') || document.getElementById('loginMpin');
+      if (pinInp) { pinInp.value = ''; pinInp.focus(); }
+
     }catch(err){
       if(version===FARM_OTP_FLOW_VERSION)await modernNotice(err.message||'OTP ચકાસણી નિષ્ફળ.','ભૂલ');
     }finally{
@@ -6405,16 +6413,14 @@ body.apk-mode #loginPage .login-main{min-height:0!important;padding:6px 5px!impo
         if (regEmailEl) regEmailEl.readOnly = false;
 
         // Auto-login with the newly set MPIN & new Database, then open Bhagiya (ખેડૂ) Reminder
-        await verifyOwnerPin(email, pins.pin, false);
-        unlockFarmApp();
-        await Promise.resolve(fetchData()).catch(() => {});
-        await refreshUserDatabasesList();
-        const curYr = normalizeYearCode(getSelectedDashboardYear() || getYear(new Date().toISOString().slice(0,10)));
-        if (curYr && !hasBhagiyaEntryInYear(curYr)) {
-          pendingNewYearReminder = curYr;
-          setTimeout(() => showYearOwnerNotice(curYr), 250);
-        }
+                await modernNotice('નોંધણી અને MPIN સેટ થઈ ગયા છે. હવે તમારો MPIN નાખીને Login કરો.', '✓ સફળ');
+        document.body.classList.add('login-locked');
+        const lp = document.getElementById('loginPage');
+        if (lp) lp.style.display = 'flex';
+        const pinInp = document.getElementById('loginPagePin') || document.getElementById('loginMpin');
+        if (pinInp) { pinInp.value = ''; pinInp.focus(); }
         return;
+
       } catch (err) {
         document.body.classList.add('login-locked');
         const lp = document.getElementById('loginPage');
